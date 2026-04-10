@@ -1,0 +1,207 @@
+---
+title: "Identification Lab — Promotional Emails"
+author: "My name"
+date: "2026-04-10"
+output: html_document
+---
+
+## Learning Goals
+
+By the end of this tutorial you will be able to:
+
+1. Estimate conditional means via linear regression in a marketing setting
+2. Explain why adding a control variable to a regression aids in the identification of regression parameters
+3. Simulate multiple datasets from a data generating process (DGP) and estimate regression models across each dataset
+4. Evaluate which regression model performs best at recovering a causal effect using simulations as evidence
+
+## Instructions to Students
+
+These lab assignments are **not graded**, but we encourage you to invest time and effort into working through them from start to finish.
+Add your solutions to this `.Rmd` file as you work through the exercises so that you have a record of the work you have done.
+
+The goal of the lab is to explore how to "do" the technical side of social media analytics.
+Use this as an opportunity to push your limits and develop new skills.
+When you are uncertain or do not know what to do next — ask questions of your peers and the instructors on the class Slack workspace.
+
+You will need to load the following `R` libraries to complete the exercises:
+
+```{r, message = FALSE}
+library(readr)
+library(dplyr)
+library(broom)
+library(ggplot2)
+library(ggthemes)
+library(rsample)
+library(tidyr)
+library(tibble)
+library(purrr)
+library(car)
+library(janitor)
+```
+
+You may need to install some of these if they are not already on your machine.
+
+## Part 1: Regression as Conditional Mean Estimation
+
+In this exercise we will work with the same data generating process (DGP) as in the "The Design of Empirical Research" slides, where we asked whether sending a promotional email actually increases customer spending.
+
+Recall that the DGP was defined by the following rules:
+
+1. Customer spending is log-normally distributed
+2. Receiving a promotional email gives a customer a 10% spending boost
+3. 20% of customers are randomly sent a promotional email
+4. Being a member of the loyalty program gives a customer a 20% spending boost
+5. 30% of customers are loyalty program members
+6. 40% of customers who are *not* loyalty members and were *not* randomly emailed will self-subscribe to receive promotional emails anyway
+
+Unlike a real-world setting we know the *true* effect of the promotional email here: a 10% boost in (log) spending. The point of the lab is to see which regression strategy actually recovers that 10% from the data.
+
+Rather than loading a CSV, we will generate the dataset directly inside the lab so that you can see the DGP in code.
+
+1. Generate the dataset by running the chunk below. It uses the same seed and parameters as the lecture and creates a tibble `df` with 5,000 customers and the columns `Loyalty`, `PromoEmail`, and `logSpending`.
+
+```{r}
+set.seed(987987)
+
+df <-
+    tibble(Loyalty = runif(5000) < .3) %>%
+    mutate(PromoEmail = case_when(
+                runif(5000) < .2 + .8 * .4 * (!Loyalty) ~ "Received",
+                TRUE ~ "Not Received"
+                ),
+           logSpending = .1 * (PromoEmail == "Received") +
+                         .2 * Loyalty + rnorm(5000) + 5
+           )
+```
+
+
+2. Let's recreate the group summary statistics from the lecture:
+    (a) Report the average `logSpending` for customers who *Received* a promotional email and for those who did *Not Receive* one, using all the data.
+    (b) Report the average `logSpending` for the same two groups, but using **only loyalty program members**.
+    (c) Explain why the differences in means in (a) and (b) are different and which of the two approaches you prefer.
+
+```{r}
+# Write your answer here
+```
+
+Now let's consider the following linear regression equation:
+
+$$
+\text{logSpending}_i = \beta_0 + \beta_1 \, 1[\text{PromoEmail = Received}]_i + \varepsilon_i
+$$
+
+where $1[\text{PromoEmail = Received}]_i$ is a variable that takes the value 1 if customer $i$ received the promotional email, and 0 otherwise. $\varepsilon_i$ is the regression error term with $E(\varepsilon_i) = 0$.
+
+3. Show that running the regression above using all the data returns the conditional means from 2(a).
+
+HINT: You may need to convert `PromoEmail` to a factor before running the regression and use `relevel(PromoEmail, ref = "Not Received")` so that the coefficient on the factor is the effect of *receiving* the email (rather than the effect of not receiving it).
+
+```{r}
+# Write your answer here
+```
+
+
+4. Show that running the regression above using **only loyalty members** returns the conditional means from 2(b).
+
+```{r}
+# Write your answer here
+```
+
+
+5. A colleague suggests that estimating the regression:
+$$
+\text{logSpending}_i = \beta_0 + \beta_1 \, 1[\text{PromoEmail = Received}]_i + \beta_2 \, 1[\text{Loyalty Member}]_i + \varepsilon_i
+$$
+where $1[\text{Loyalty Member}]_i$ is a variable that takes the value 1 if customer $i$ is a loyalty program member, and 0 otherwise, on **all** of the data is an alternative to the approach in (4). Estimate this model and report the results.
+
+```{r}
+# Write your answer here
+```
+
+
+6. Show that for the regression models in (4) and (5) you fail to reject the hypothesis that $\hat{\beta}_1 = 0.1$.
+
+HINTS:
+
+* Use the `linearHypothesis()` function
+* You may want to also use the `matchCoefs()` function
+
+```{r}
+# Write your answer here
+```
+
+7. After showing your colleague the results in (5) and (6) they say the following:
+
+> "Adding the loyalty membership indicator as a control variable allows you to use the *right* variation in the regression model to identify the effect of promotional emails on customer spending."
+
+Explain what they mean by this statement.
+
+```{r}
+# Write your answer here
+```
+
+
+
+8. Now we have three estimates of the return to a promotional email via regression.
+The estimates from (4) and (5) seem to give us "good" answers in this particular dataset, but we might be worried that this is an artefact of the one dataset we have.
+Similar to what we did in lecture, let's simulate 1,000 datasets from the same DGP and compute the three estimates each time to compare their performance.
+    (a) Write a function `sim_data()` that simulates one dataset that obeys the DGP. We've sketched out a template for you to start from.
+    (b) Set a seed, and then use the code below to create 1,000 datasets.
+    (c) For each dataset the code below will estimate each of the regression models for you and return the estimates. Run it!
+    (d) Plot the density of the estimated coefficients for each of the three models using the starter code provided, filling where we write `YOUR_CODE_HERE` with the correct code or variable name. Add a vertical dashed line at 0.1 (the true effect) for reference.
+    (e) Which regression model is the "best" one of the three across the one thousand estimates? Explain why.
+
+
+```{r, eval = FALSE}
+# If you want to run this code when you "knit" the script, replace eval=FALSE with eval=TRUE.
+
+# (a)
+sim_data = function(){
+    df <-
+        YOUR_CODE_HERE %>%
+        mutate(PromoEmail = as.factor(PromoEmail))
+    return(df)
+}
+
+# (b)
+set.seed(YOUR_SEED)
+all_samples <- tibble::enframe(replicate(n = 1000,
+                                      sim_data(),
+                                      simplify = FALSE)
+)
+
+# (c)
+model_output <-
+    all_samples %>%
+    mutate(mod_1 = purrr::map(value,
+                            ~tidy(lm(logSpending ~ relevel(PromoEmail, ref = "Not Received"), data = .x),
+                                  conf.int = TRUE) %>%
+                                filter(stringr::str_detect(term, 'PromoEmail'))
+                            ),
+           mod_2 = purrr::map(value,
+                           ~tidy(lm(logSpending ~ relevel(PromoEmail, ref = "Not Received"), data = .x %>% filter(Loyalty == TRUE)),
+                                 conf.int = TRUE) %>%
+                               filter(stringr::str_detect(term, 'PromoEmail'))
+                           ),
+           mod_3 = purrr::map(value,
+                            ~tidy(lm(logSpending ~ relevel(PromoEmail, ref = "Not Received") + Loyalty, data = .x),
+                                  conf.int = TRUE) %>%
+                                filter(stringr::str_detect(term, 'PromoEmail'))
+           )
+    ) %>%
+    unnest(c(mod_1, mod_2, mod_3),
+                  names_sep = "_")
+
+# (d)
+YOUR_CODE %>%
+    ggplot() +
+    # model 1 estimates (all data, no control)
+    stat_density(aes(x=YOUR_CODE_HERE), geom = 'line', color = "blue") +
+    # model 2 estimates (loyalty members only)
+    stat_density(aes(x=YOUR_CODE_HERE), geom = 'line', color = "purple") +
+    # model 3 estimates (all data, with loyalty control)
+    stat_density(aes(x=YOUR_CODE_HERE), geom = 'line', color = "orange") +
+    geom_vline(xintercept = 0.1, linetype = "dashed", color = "red") +
+    xlab("YOUR_X_LABEL") +
+    theme_bw()
+```
