@@ -21,7 +21,7 @@ Add your solutions to this `.Rmd` file as you work through the exercises so that
 
 The goal of the lab is to explore how to "do" the technical side of social media analytics.
 Use this as an opportunity to push your limits and develop new skills.
-When you are uncertain or do not know what to do next — ask questions of your peers and the instructors on the class Slack workspace.
+When you are uncertain or do not know what to do next — ask questions of your peers and the instructors on Canvas.
 
 You will need to load the following `R` libraries to complete the exercises:
 
